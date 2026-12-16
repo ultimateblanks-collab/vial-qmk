@@ -1,0 +1,59 @@
+name: Build cocot36plus
+
+on:
+  workflow_dispatch:
+    inputs:
+      keyboard:
+        description: 'Keyboard to build (e.g. aki27/cocot36plus/v2)'
+        required: true
+        default: 'aki27/cocot36plus/v2'
+      keymap:
+        description: 'Keymap name'
+        required: true
+        default: 'vial'
+  push:
+    branches: [cocot36plus-custom]
+    paths-ignore:
+      - '**.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build firmware
+    runs-on: ubuntu-latest
+    container: ghcr.io/qmk/qmk_cli@sha256:2dc05fc9f32efebd6b05c2b8676ee548358bc7e151e9dbf4dac6b6eed4513b07
+    env:
+      KEYBOARD: ${{ github.event.inputs.keyboard || 'aki27/cocot36plus/v2' }}
+      KEYMAP: ${{ github.event.inputs.keymap || 'vial' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$(pwd)"
+          qmk compile -kb "${KEYBOARD}" -km "${KEYMAP}"
+
+      - name: Collect firmware
+        run: |
+          mkdir -p out
+          cp -v .build/*.uf2 .build/*.hex .build/*.bin out/ 2>/dev/null || true
+          ls -l out
+          test -n "$(ls -A out)"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ env.KEYMAP }}
+          path: out/*
+          if-no-files-found: error
