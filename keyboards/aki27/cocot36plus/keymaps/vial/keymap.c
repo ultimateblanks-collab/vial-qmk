@@ -68,7 +68,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ),
     [7] = LAYOUT(
         XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,          SCRL_IN, AM_TOG,  CPI_SW,  ROT_L15, ROT_R15,
-        XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,          XXXXXXX, MC_6,    MC_7,    XXXXXXX, SCRL_SW,
+        CW_TOGG, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,          XXXXXXX, MC_6,    MC_7,    XXXXXXX, SCRL_SW,
         XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,          XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, UG_TOGG,
                           XXXXXXX, XXXXXXX, XXXXXXX,          MC_7,    MC_6,    XXXXXXX
     )
@@ -257,6 +257,30 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (keycode == RDP_UP || keycode == RDP_DN || keycode == RDP_TOG) {
         if (record->event.pressed) rdp_change_setting(keycode);
         return false;
+    }
+
+    // Caps Word中の「-」は、JIS配列で「_」(Shift+KC_INT1)を入力してCaps Wordを継続する。
+    // QMK標準ではKC_MINSにShiftが付き、JIS配列では「=」になってしまうため。
+    // 「-」がVialのタップダンスに割り当てられている場合(タップ動作がKC_MINS)も同様に扱う。
+    // この場合、Caps Word中はタップダンスのホールド/ダブルタップ等は無効になる。
+    // 解放側も横取りして基本キーの解放を送らない。
+    {
+        bool is_minus = (keycode == KC_MINS);
+#ifdef VIAL_TAP_DANCE_ENABLE
+        if (IS_QK_TAP_DANCE(keycode)) {
+            vial_tap_dance_entry_t td;
+            if (dynamic_keymap_get_tap_dance(QK_TAP_DANCE_GET_INDEX(keycode), &td) == 0 && td.on_tap == KC_MINS) is_minus = true;
+        }
+#endif
+        if (is_minus && is_caps_word_on() && !(get_mods() & ~MOD_MASK_SHIFT)) {
+            if (record->event.pressed) {
+                rdp_tap_shifted(KC_INT1);
+#if CAPS_WORD_IDLE_TIMEOUT > 0
+                caps_word_reset_idle_timer();
+#endif
+            }
+            return false;
+        }
     }
 
     rdp_mods_before = get_mods();
